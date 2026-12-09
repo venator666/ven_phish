@@ -1,0 +1,59 @@
+# --- secrets / konfigurasi lokal ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- data runtime (capture, DB, log) ---
+data/
+data/app.db
+data/app.db-*
+data/camshots/
+data/logs/
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# --- log / output nyasar ---
+*.log
+*.err
+*.out
+post.log
+assets2.log
+assets2.err
+
+# --- PID & proses ---
+.pids/
+*.pid
+
+# --- Python ---
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Node / wa_service ---
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# --- hasil mirror situs (~1.7 GB, regenerable) ---
+static/clone/
+scripts/missing_assets_report.txt
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+

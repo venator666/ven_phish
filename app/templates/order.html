@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; max-width: 480px; margin: 2rem auto; padding: 0 1rem; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.5rem; font-weight: 500; }
+        input, textarea { width: 100%; padding: 0.75rem; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+        input:focus, textarea:focus { outline: none; border-color: #0066cc; }
+        button { width: 100%; padding: 0.875rem; background: #0066cc; color: white; border: none; border-radius: 4px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        .product { color: #555; margin-bottom: 1rem; }
+        .error { color: #cc0000; font-size: 0.875rem; margin-top: 0.25rem; display: none; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <h1>Order Form</h1>
+    <p class="product">Produk: <span id="productName">-</span></p>
+    <form id="orderForm">
+        <input type="hidden" name="session_id" id="sessionId" value="{{ session_id or '' }}">
+        <input type="hidden" name="product" id="productId">
+        <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="name" required>
+            <div class="error" id="nameError"></div>
+        </div>
+        <div class="form-group">
+            <label>WhatsApp Number (+62...)</label>
+            <input type="tel" name="wa_number" required>
+            <div class="error" id="waError"></div>
+        </div>
+        <div class="form-group">
+            <label>Address</label>
+            <textarea name="address" rows="3" required></textarea>
+            <div class="error" id="addrError"></div>
+        </div>
+        <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" required>
+            <div class="error" id="emailError"></div>
+        </div>
+        <button type="submit">Submit Order</button>
+    </form>
+    <script src="/static/modules/order.js"></script>
+</body>
+</html>

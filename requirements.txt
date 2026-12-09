@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic-settings
+python-multipart
+aiofiles
+httpx
+beautifulsoup4
+jinja2
+python-telegram-bot
+websockets

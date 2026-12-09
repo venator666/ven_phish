@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session {{ session.id[:8] }} &middot; CamPhish Plus</title>
+    <link rel="stylesheet" href="/static/console.css">
+    <script>
+        // Apply the saved theme before first paint to avoid a flash.
+        try { document.documentElement.setAttribute('data-theme', localStorage.getItem('cps-theme') || 'dark'); } catch (e) {}
+    </script>
+    <style>
+        .camshot-link { display: block; }
+        .camshot-link:hover { text-decoration: none; }
+        .thumb-badge { position: relative; }
+        .thumb-badge::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-bottom: 2px solid var(--accent);
+            opacity: 0;
+            transition: opacity 0.12s ease;
+        }
+        .gallery figure:hover .thumb-badge::after { opacity: 1; }
+        .danger-zone { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+        .danger-zone .note { color: var(--muted); font-size: 0.75rem; }
+        .kind-pill {
+            font-family: var(--mono);
+            font-size: 0.6875rem;
+            color: var(--text);
+            background: var(--panel-2);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-xs);
+            padding: 0.1rem 0.4rem;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+    {% macro pager(page, total_pages, per_page, param, anchor, keep_qs="") -%}
+    {%- if total_pages > 1 -%}
+    {%- set window_start = [1, page - 2] | max -%}
+    {%- set window_end = [total_pages, page + 2] | min -%}
+    {%- set h = "?" ~ keep_qs ~ param ~ "=" -%}
+    <nav class="pager" aria-label="Pagination {{ param }}">
+        <a href="{{ h }}{{ page - 1 }}#{{ anchor }}"{% if page <= 1 %} class="disabled" aria-disabled="true"{% endif %}>&laquo; Prev</a>
+        {% if window_start > 1 %}
+        <a href="{{ h }}1#{{ anchor }}">1</a>
+        {% if window_start > 2 %}<span class="gap">&hellip;</span>{% endif %}
+        {% endif %}
+        {% for p in range(window_start, window_end + 1) %}
+            {% if p == page %}
+            <span class="current" aria-current="page">{{ p }}</span>
+            {% else %}
+            <a href="{{ h }}{{ p }}#{{ anchor }}">{{ p }}</a>
+            {% endif %}
+        {% endfor %}
+        {% if window_end < total_pages %}
+        {% if window_end < total_pages - 1 %}<span class="gap">&hellip;</span>{% endif %}
+        <a href="{{ h }}{{ total_pages }}#{{ anchor }}">{{ total_pages }}</a>
+        {% endif %}
+        <a href="{{ h }}{{ page + 1 }}#{{ anchor }}"{% if page >= total_pages %} class="disabled" aria-disabled="true"{% endif %}>Next &raquo;</a>
+        <span class="info">Halaman {{ page }} dari {{ total_pages }} &middot; {{ per_page }} per halaman</span>
+    </nav>
+    {%- endif -%}
+    {%- endmacro %}
+
+    <header class="topbar">
+        <a class="brand" href="/dashboard">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">CamPhish Plus</span>
+            <span class="brand-sub">console</span>
+        </a>
+        <nav class="nav" aria-label="Utama">
+            <a href="/dashboard">Sessions</a>
+            <button type="button" class="btn theme-toggle" data-theme-toggle aria-pressed="false" title="Ganti tema">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3.25"></circle>
+                    <path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M2.9 2.9l1.1 1.1M12 12l1.1 1.1M13.1 2.9L12 4M4 12l-1.1 1.1"></path>
+                </svg>
+                <span data-theme-label>Light</span>
+            </button>
+            <a href="/dashboard/logout" class="danger">Logout</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="page-head">
+            <h1>Session <code>{{ session.id }}</code></h1>
+            <span class="meta">
+                <span class="badge flow-{{ session.flow_state }}">{{ session.flow_state }}</span>
+                &middot; dibuat {{ session.created_at|dt }}
+                &middot; terakhir {{ session.last_seen|dt }}
+            </span>
+        </div>
+
+        <section class="stats" aria-label="Ringkasan sesi">
+            <div class="stat">
+                <div class="stat-label">Camshots</div>
+                <div class="stat-value">{{ camshot_total }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Orders</div>
+                <div class="stat-value">{{ orders|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">OTP</div>
+                <div class="stat-value">{{ otps|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Locations</div>
+                <div class="stat-value">{{ locations|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Events</div>
+                <div class="stat-value">{{ event_total }}</div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Session info</span><span class="count">{{ session.id[:8] }}</span></div>
+            <div class="panel-body">
+                <dl class="info-grid">
+                    <div><dt>IP</dt><dd class="mono">{{ session.ip or '&mdash;'|safe }}</dd></div>
+                    <div><dt>Flow state</dt><dd><span class="badge flow-{{ session.flow_state }}">{{ session.flow_state }}</span></dd></div>
+                    <div><dt>Created</dt><dd class="mono">{{ session.created_at|dt }}</dd></div>
+                    <div><dt>Last seen</dt><dd class="mono">{{ session.last_seen|dt }}</dd></div>
+                    <div><dt>Session ID</dt><dd class="mono">{{ session.id }}</dd></div>
+                </dl>
+                <div style="margin-top:0.75rem">
+                    <details class="fp">
+                        <summary>User agent &amp; fingerprint</summary>
+                        <pre>UA: {{ session.user_agent or '-' }}
+{% if session.fingerprint %}
+FP: {{ session.fingerprint }}{% endif %}</pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Orders</span><span class="count">{{ orders|length }} unik</span></div>
+            {% if orders %}
+            <div class="panel-body flush table-wrap">
+                <table>
+                    <thead><tr><th>Name</th><th>WA</th><th>Product</th><th>Address</th><th>Email</th><th>Created</th></tr></thead>
+                    <tbody>
+                    {% for o in orders %}
+                    <tr>
+                        <td>{{ o.name }}</td>
+                        <td class="num">{{ o.wa_number }}</td>
+                        <td>{{ o.product }}</td>
+                        <td class="wrap">{{ o.address }}</td>
+                        <td>{{ o.email }}</td>
+                        <td class="num">{{ o.created_at|dt }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty"><strong>No orders.</strong>Form order belum dikirim untuk sesi ini.</div>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>OTP events</span><span class="count">{{ otps|length }}</span></div>
+            {% if otps %}
+            <div class="panel-body flush table-wrap">
+                <table>
+                    <thead><tr><th>Code</th><th>Status</th><th>Created</th></tr></thead>
+                    <tbody>
+                    {% for o in otps %}
+                    <tr>
+                        <td><span class="badge badge-ok mono">{{ o.code }}</span></td>
+                        <td><span class="badge">{{ o.status }}</span></td>
+                        <td class="num">{{ o.created_at|dt }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty"><strong>No OTPs.</strong>Belum ada kode yang tertangkap.</div>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Lokasi</span><span class="count">{{ locations|length }}</span></div>
+            <div class="panel-body">
+                {% if locations %}
+                <div id="map" class="map" role="img" aria-label="Peta lokasi sesi"></div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Lat</th><th>Lng</th><th>Accuracy</th><th>Source</th><th>Created</th></tr></thead>
+                        <tbody>
+                        {% for l in locations %}
+                        <tr>
+                            <td class="num">{{ l.lat }}</td>
+                            <td class="num">{{ l.lng }}</td>
+                            <td class="num">{% if l.accuracy is not none %}{{ l.accuracy }} m{% else %}&mdash;{% endif %}</td>
+                            <td>{% if l.source == 'gps' %}<span class="badge badge-ok">gps</span>{% elif l.source == 'ip' %}<span class="badge badge-warn">ip</span>{% else %}<span class="badge">{{ l.source or 'unknown' }}</span>{% endif %}</td>
+                            <td class="num">{{ l.created_at|dt }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty"><strong>No locations.</strong>GPS tidak diizinkan atau belum terkirim.</div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="panel" id="camshots">
+            <div class="panel-head">
+                <span>Camshots</span>
+                <span class="count">{{ camshot_total }} total{% if camshot_total_pages > 1 %} &middot; hal. {{ camshot_page }}/{{ camshot_total_pages }}{% endif %}</span>
+            </div>
+            {% if camshots %}
+            <div class="panel-body">
+                <div class="gallery">
+                    {% for c in camshots %}
+                    <figure>
+                        <a class="camshot-link" href="{{ c.url }}" target="_blank" rel="noopener">
+                            <span class="thumb-badge"><img src="{{ c.url }}" alt="Camshot {{ c.row.id }}" loading="lazy" width="{{ c.row.width or 200 }}" height="{{ c.row.height or 150 }}"></span>
+                        </a>
+                        <figcaption>{{ c.row.width }}x{{ c.row.height }} &middot; {{ c.row.created_at|dt }}</figcaption>
+                    </figure>
+                    {% endfor %}
+                </div>
+                {{ pager(camshot_page, camshot_total_pages, camshot_per_page, 'page', 'camshots', ('ev_page=' ~ event_page ~ '&') if event_page > 1 else '') }}
+            </div>
+            {% else %}
+            <div class="empty"><strong>No camshots.</strong>Kamera belum diambil untuk sesi ini.</div>
+            {% endif %}
+        </section>
+
+        <section class="panel" id="events-card">
+            <div class="panel-head">
+                <span>Events (live)</span>
+                <span class="count">{{ event_total }} total{% if event_total_pages > 1 %} &middot; hal. {{ event_page }}/{{ event_total_pages }}{% endif %}</span>
+            </div>
+            <div class="panel-body" id="events">
+                {% if events %}
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Kind</th><th>Payload</th><th>Created</th></tr></thead>
+                        <tbody>
+                        {% for e in events %}
+                        <tr>
+                            <td><span class="kind-pill">{{ e.kind }}</span></td>
+                            <td class="wrap"><span class="payload" title="{{ e.payload }}">{{ e.payload }}</span></td>
+                            <td class="num">{{ e.created_at|dt }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {{ pager(event_page, event_total_pages, event_per_page, 'ev_page', 'events', ('page=' ~ camshot_page ~ '&') if camshot_page > 1 else '') }}
+                {% else %}
+                <div class="empty"><strong>No events.</strong>Event muncul saat modul capture aktif.</div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Danger zone</span></div>
+            <div class="panel-body danger-zone">
+                <form method="post" action="/dashboard/session/{{ session.id }}/delete?confirm=true"
+                      onsubmit="return confirm('Hapus sesi {{ session.id[:8] }} beserta semua camshot, order, OTP, lokasi, dan event? Tindakan ini tidak bisa dibatalkan.');">
+                    <button type="submit" class="btn btn-danger">Hapus sesi ini</button>
+                </form>
+                <span class="note">Menghapus semua data turunan + file camshot dari disk.</span>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/theme.js"></script>
+    <script>
+        // Live refresh: reload when an event for this session arrives.
+        (() => {
+            const wsToken = {{ ws_token|tojson }};
+            const sessionId = {{ session.id|tojson }};
+            const wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+            let timer = null;
+            try {
+                const ws = new WebSocket(wsProto + location.host + '/ws?token=' + encodeURIComponent(wsToken));
+                ws.onmessage = (e) => {
+                    let msg;
+                    try { msg = JSON.parse(e.data); } catch (err) { return; }
+                    if (msg.session_id !== sessionId) return;
+                    clearTimeout(timer);
+                    timer = setTimeout(() => location.reload(), 400);
+                };
+            } catch (e) { /* keep static view */ }
+        })();
+    </script>
+
+    {% if locations %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const points = [
+            {% for l in locations if l.lat is not none and l.lng is not none %}
+            [{{ l.lat }}, {{ l.lng }}],
+            {% endfor %}
+        ];
+        if (points.length) {
+            const map = L.map('map').setView(points[0], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+            points.forEach((p, i) => {
+                L.circleMarker(p, {
+                    radius: 7,
+                    color: getComputedStyle(document.documentElement).getPropertyValue('--marker').trim() || '#e3b341',
+                    fillOpacity: 0.85,
+                    weight: 2
+                }).addTo(map).bindPopup(i === 0 ? 'Terbaru' : 'Histori ' + i);
+            });
+        }
+    </script>
+    {% endif %}
+</body>
+</html>

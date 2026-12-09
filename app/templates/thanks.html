@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pesanan Diterima</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; max-width: 480px; margin: 3rem auto; padding: 0 1rem; text-align: center; }
+        .success { font-size: 1.5rem; font-weight: bold; color: #00aa00; margin-bottom: 1rem; }
+        .order-id { font-weight: bold; margin-bottom: 1rem; }
+        .card { border: 1px solid #ddd; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; text-align: left; }
+        .label { font-size: 0.875rem; color: #666; text-transform: uppercase; }
+        .value { margin-top: 0.25rem; font-weight: 500; }
+    </style>
+</head>
+<body>
+    <div class="success">Pesanan Diterima</div>
+    <div class="order-id">Terima kasih telah berbelanja.</div>
+    <div class="card">
+        <div class="label">Nomor Order</div>
+        <div class="value" id="orderId">-</div>
+        <div class="label">Status</div>
+        <div class="value">Diproses</div>
+    </div>
+    <script>
+        document.getElementById('orderId').textContent =
+            'CPS-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    </script>
+</body>
+</html>

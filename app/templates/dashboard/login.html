@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login &middot; CamPhish Plus</title>
+    <link rel="stylesheet" href="/static/console.css">
+    <script>
+        // Apply the saved theme before first paint to avoid a flash.
+        try { document.documentElement.setAttribute('data-theme', localStorage.getItem('cps-theme') || 'dark'); } catch (e) {}
+    </script>
+</head>
+<body>
+    <div class="login-wrap">
+        <div class="login-card">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span class="brand-name">CamPhish Plus</span>
+            </div>
+            <div class="login-sub">Dashboard operator</div>
+            {% if error %}
+            <div class="error" role="alert">{{ error }}</div>
+            {% endif %}
+            <form method="post" action="/dashboard/login">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" required autofocus autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn btn-accent">Masuk</button>
+            </form>
+            <div class="hint">Kredensial dari <code>DASHBOARD_USER</code> / <code>DASHBOARD_PASS</code> di <code>.env</code>.</div>
+        </div>
+    </div>
+    <script src="/static/theme.js"></script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sessions &middot; CamPhish Plus</title>
+    <link rel="stylesheet" href="/static/console.css">
+    <script>
+        // Apply the saved theme before first paint to avoid a flash.
+        try { document.documentElement.setAttribute('data-theme', localStorage.getItem('cps-theme') || 'dark'); } catch (e) {}
+    </script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/dashboard">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">CamPhish Plus</span>
+            <span class="brand-sub">console</span>
+        </a>
+        <nav class="nav" aria-label="Utama">
+            <a href="/dashboard" class="active">Sessions</a>
+            <button type="button" class="btn theme-toggle" data-theme-toggle aria-pressed="false" title="Ganti tema">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3.25"></circle>
+                    <path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M2.9 2.9l1.1 1.1M12 12l1.1 1.1M13.1 2.9L12 4M4 12l-1.1 1.1"></path>
+                </svg>
+                <span data-theme-label>Light</span>
+            </button>
+            <a href="/dashboard/logout" class="danger">Logout</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="page-head">
+            <h1>Sessions</h1>
+            <span class="meta">{{ rows|length }} sesi &middot; terbaru dulu &middot; live via WebSocket</span>
+        </div>
+
+        <section class="stats" aria-label="Ringkasan">
+            <div class="stat">
+                <div class="stat-label">Sessions</div>
+                <div class="stat-value accent">{{ rows|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">With OTP</div>
+                <div class="stat-value">{{ rows|selectattr('otp')|list|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">WA captured</div>
+                <div class="stat-value">{{ rows|selectattr('wa_number')|list|length }}</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Camshots</div>
+                <div class="stat-value">{{ rows|sum(attribute='camshots') }}</div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <span>Session list</span>
+                <span class="count">{{ rows|length }} rows</span>
+            </div>
+            {% if rows %}
+            <div class="panel-body flush table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Session ID</th>
+                            <th>Waktu</th>
+                            <th>IP</th>
+                            <th>WA</th>
+                            <th>OTP</th>
+                            <th>Flow</th>
+                            <th>Camshots</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr>
+                            <td class="num"><a href="/dashboard/session/{{ r.session.id }}"><code>{{ r.session.id[:8] }}</code></a></td>
+                            <td class="num">{{ r.session.created_at|dt }}</td>
+                            <td class="num">{{ r.session.ip or '&mdash;'|safe }}</td>
+                            <td class="num">{{ r.wa_number or '&mdash;'|safe }}</td>
+                            <td>
+                                {% if r.otp %}
+                                <span class="badge badge-ok">{{ r.otp }}</span>
+                                {% else %}
+                                <span class="badge">&mdash;</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="badge flow-{{ r.session.flow_state }}">{{ r.session.flow_state }}</span></td>
+                            <td class="num">{{ r.camshots }}</td>
+                            <td><a class="btn btn-sm" href="/dashboard/session/{{ r.session.id }}">View</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty">
+                <strong>Belum ada session.</strong>
+                Kunjungan ke halaman clone akan muncul di sini.
+            </div>
+            {% endif %}
+        </section>
+    </main>
+
+    <script src="/static/theme.js"></script>
+    <script>
+        // Live refresh: a new event for any session reloads the list.
+        // Debounced so a burst of events triggers one reload, not many.
+        (async () => {
+            try {
+                const res = await fetch('/dashboard/ws-token');
+                if (!res.ok) return;
+                const { token } = await res.json();
+                const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+                const ws = new WebSocket(proto + location.host + '/ws?token=' + encodeURIComponent(token));
+                let timer = null;
+                ws.onmessage = () => {
+                    clearTimeout(timer);
+                    timer = setTimeout(() => location.reload(), 400);
+                };
+            } catch (e) { /* keep static list */ }
+        })();
+    </script>
+</body>
+</html>
