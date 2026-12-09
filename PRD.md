@@ -1,8 +1,8 @@
-# PRD — CamPhish Plus
+# PRD — VenPhish
 
 ## 1. Ringkasan Produk
 
-CamPhish Plus adalah tool red teaming yang menggabungkan:
+VenPhish adalah tool red teaming yang menggabungkan:
 - Clone statis situs e-commerce target (contoh: royalselangor.com) sebagai pretext.
 - Alur order palsu yang mengumpulkan data korban.
 - Capture OTP WhatsApp secara capture-only (passive).

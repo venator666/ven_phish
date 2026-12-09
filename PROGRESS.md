@@ -1,4 +1,4 @@
-# PROGRESS — CamPhish Plus
+# PROGRESS — VenPhish
 
 Status legend: `[ ]` belum, `[~]` sedang, `[x]` selesai, `[!]` blocked.
 

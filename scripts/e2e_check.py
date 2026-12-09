@@ -1,4 +1,4 @@
-"""End-to-end smoke check for CamPhish Plus.
+"""End-to-end smoke check for VenPhish.
 
 Run: python scripts/e2e_check.py
 Requires the server to be running (bash scripts/start.sh) and .env filled.
@@ -89,7 +89,7 @@ def main() -> int:
     if settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID:
         r = httpx.post(
             f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": settings.TELEGRAM_CHAT_ID, "text": "CamPhish Plus: E2E check"},
+            json={"chat_id": settings.TELEGRAM_CHAT_ID, "text": "VenPhish: E2E check"},
             timeout=15.0,
         )
         ok = r.status_code == 200 and r.json().get("ok") is True

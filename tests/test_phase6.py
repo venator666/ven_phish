@@ -49,7 +49,7 @@ class Phase6Test(unittest.TestCase):
             self.assertIn(cmd, text)
 
     def test_help_with_bot_suffix(self):
-        reply, _, _ = self.run_update("/help@CamPhishBot")
+        reply, _, _ = self.run_update("/help@VenPhishBot")
         self.assertIn("/loc", reply.await_args.args[0])
 
     def test_unknown_chat_ignored(self):

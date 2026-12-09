@@ -13,7 +13,7 @@ MAX_ROWS = 10
 MAX_TEXT = 4000
 
 HELP_TEXT = (
-    "<b>CamPhish Plus bot</b>\n"
+    "<b>VenPhish bot</b>\n"
     "/sessions [n] - sesi terbaru\n"
     "/session [id] - ringkasan satu sesi\n"
     "/cam [id] [n] - camshot terbaru sebagai foto\n"

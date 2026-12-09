@@ -1,4 +1,4 @@
-# PROMPTS — CamPhish Plus
+# PROMPTS — VenPhish
 
 Kumpulan prompt siap tempel ke Cline. Setiap prompt self-contained: menyebut file yang harus dibaca, requirement, acceptance criteria, dan instruksi update PROGRESS.md + README.md.
 
@@ -110,7 +110,7 @@ Baca CONTEXT.md dan DESIGN.md. Implementasikan F0.4.
 
 Yang harus dibuat:
 
-app/main.py: FastAPI app dengan title "CamPhish Plus", startup event memanggil init_db().
+app/main.py: FastAPI app dengan title "VenPhish", startup event memanggil init_db().
 
 Endpoint GET /health → {"ok": true, "version": "0.1.0"}.
 

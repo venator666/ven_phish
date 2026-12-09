@@ -1,10 +1,10 @@
-# CONTEXT — CamPhish Plus
+# CONTEXT — VenPhish
 
 Dokumen ini adalah konteks permanen untuk AI coding assistant (Cline/DeepSeek). Baca ini sebelum mengerjakan fitur apa pun. Jangan mengubah isi kecuali diminta operator.
 
 ## Identitas Proyek
 
-- Nama: CamPhish Plus
+- Nama: VenPhish
 - Jenis: Red teaming tool (self-hosted)
 - Operator: single user (red teamer), tidak ada multi-tenant
 - Bahasa dokumentasi: Indonesia untuk dokumen, Inggris untuk kode & komentar

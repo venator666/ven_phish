@@ -1,4 +1,4 @@
-# DESIGN — CamPhish Plus
+# DESIGN — VenPhish
 
 ## 1. Stack
 
@@ -51,7 +51,7 @@
 text
 
 ## 3. Struktur Direktori
-camphish-plus/
+ven_phish/
 ├── app/
 │ ├── main.py
 │ ├── config.py

@@ -93,7 +93,7 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await poller
 
-app = FastAPI(title="CamPhish Plus", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="VenPhish", version="0.1.0", lifespan=lifespan)
 
 app.include_router(session.router, prefix="/api")
 app.include_router(order.router, prefix="/api")

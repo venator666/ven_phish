@@ -30,8 +30,8 @@ Red teaming tool untuk menguji ketahanan alur verifikasi order e-commerce terhad
 ### Linux / macOS
 
 ```bash
-git clone <repo> camphish-plus
-cd camphish-plus
+git clone https://github.com/venator666/ven_phish.git
+cd ven_phish
 
 python3 -m venv venv
 source venv/bin/activate
@@ -46,8 +46,8 @@ cp .env.example .env
 ### Windows (cmd)
 
 ```bat
-git clone <repo> camphish-plus
-cd camphish-plus
+git clone https://github.com/venator666/ven_phish.git
+cd ven_phish
 
 python -m venv venv
 venv\Scripts\activate.bat
@@ -62,8 +62,8 @@ rem edit .env (pakai notepad .env)
 ### Windows (PowerShell)
 
 ```powershell
-git clone <repo> camphish-plus
-cd camphish-plus
+git clone https://github.com/venator666/ven_phish.git
+cd ven_phish
 
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -260,8 +260,8 @@ Otomatis untuk `session.created`, `order.submitted`, `otp.captured`, dan camshot
 | Server | `uvicorn` langsung / `start.sh` | systemd service (bind 127.0.0.1:8080) |
 | HTTPS | Cloudflare Quick/Named Tunnel | Nginx + Let's Encrypt |
 | URL | random `trycloudflare.com` (berganti tiap restart) | domain tetap |
-| Proses | Ctrl+C / `stop.sh` | `systemctl restart camphish-plus` |
-| Data | `./data/` | `/opt/camphish-plus/data/` (backup rutin) |
+| Proses | Ctrl+C / `stop.sh` | `systemctl restart venphish` |
+| Data | `./data/` | `/opt/ven_phish/data/` (backup rutin) |
 
 ## Testing
 
@@ -341,15 +341,15 @@ Cocok kalau server tetap komputer lokal tapi mau domain tetap, HTTPS, dan tidak 
 2. Install `cloudflared`, lalu:
    ```bash
    cloudflared tunnel login          # buka browser, pilih zone domain
-   cloudflared tunnel create camphish
-   cloudflared tunnel route dns camphish cam.phish.example.com
+   cloudflared tunnel create venphish
+   cloudflared tunnel route dns venphish cam.phish.example.com
    ```
 3. Buat config Cloudflare:
    - **Linux/macOS**: `~/.cloudflared/config.yml`
    - **Windows**: `%USERPROFILE%\.cloudflared\config.yml`
    
    ```yaml
-   tunnel: camphish
+   tunnel: venphish
    credentials-file: <path-dari-tunnel-create>\<TUNNEL-UUID>.json
    ingress:
      - hostname: cam.phish.example.com
@@ -365,7 +365,7 @@ Cocok kalau server tetap komputer lokal tapi mau domain tetap, HTTPS, dan tidak 
    # terminal 1: server saja (jangan pakai start.sh, nanti quick tunnel ikut jalan)
    source venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port 8080
    # terminal 2: tunnel permanen
-   cloudflared tunnel run camphish
+   cloudflared tunnel run venphish
    ```
 
    **Windows (cmd):**
@@ -374,7 +374,7 @@ Cocok kalau server tetap komputer lokal tapi mau domain tetap, HTTPS, dan tidak 
    venv\Scripts\activate.bat
    uvicorn app.main:app --host 0.0.0.0 --port 8080
    rem terminal 2
-   cloudflared tunnel run camphish
+   cloudflared tunnel run venphish
    ```
 
    **Windows (PowerShell):**
@@ -383,7 +383,7 @@ Cocok kalau server tetap komputer lokal tapi mau domain tetap, HTTPS, dan tidak 
    .\venv\Scripts\Activate.ps1
    uvicorn app.main:app --host 0.0.0.0 --port 8080
    # terminal 2
-   cloudflared tunnel run camphish
+   cloudflared tunnel run venphish
    ```
 
    (atau `cloudflared service install` agar tunnel jadi service Windows dan jalan otomatis saat boot)
@@ -407,23 +407,23 @@ apt update && apt install -y python3 python3-venv nodejs npm nginx certbot pytho
 
 ```bash
 mkdir -p /opt && cd /opt
-git clone <repo> camphish-plus && cd camphish-plus
+git clone https://github.com/venator666/ven_phish.git ven_phish && cd ven_phish
 python3 -m venv venv
 ./venv/bin/pip install -r requirements.txt
 (cd wa_service && npm install)
 cp .env.example .env   # edit: BASE_URL, dashboard, Telegram, DATA_DIR
 ```
 
-**Systemd** `/etc/systemd/system/camphish-plus.service`:
+**Systemd** `/etc/systemd/system/venphish.service`:
 
 ```ini
 [Unit]
-Description=CamPhish Plus
+Description=VenPhish
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/camphish-plus
-ExecStart=/opt/camphish-plus/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
+WorkingDirectory=/opt/ven_phish
+ExecStart=/opt/ven_phish/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
 Restart=always
 RestartSec=3
 User=www-data
@@ -433,17 +433,17 @@ Group=www-data
 WantedBy=multi-user.target
 ```
 
-`chown -R www-data:www-data /opt/camphish-plus` agar `data/` bisa ditulis, lalu:
+`chown -R www-data:www-data /opt/ven_phish` agar `data/` bisa ditulis, lalu:
 
 ```bash
 systemctl daemon-reload
-systemctl enable --now camphish-plus
-systemctl status camphish-plus
+systemctl enable --now venphish
+systemctl status venphish
 ```
 
 Bind `127.0.0.1` agar hanya Nginx yang bisa mengakses; port 8080 tidak terbuka ke publik.
 
-**Nginx** `/etc/nginx/sites-available/camphish`:
+**Nginx** `/etc/nginx/sites-available/venphish`:
 
 ```nginx
 server {
@@ -471,12 +471,12 @@ server {
 ```
 
 ```bash
-ln -s /etc/nginx/sites-available/camphish /etc/nginx/sites-enabled/
+ln -s /etc/nginx/sites-available/venphish /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 certbot --nginx -d cam.phish.example.com    # HTTPS + auto-renew
 ```
 
-Reload setelah `.env` berubah: `systemctl restart camphish-plus`.
+Reload setelah `.env` berubah: `systemctl restart venphish`.
 
 **Firewall**: `ufw allow 22,80,443/tcp`.
 
@@ -507,7 +507,7 @@ Reload setelah `.env` berubah: `systemctl restart camphish-plus`.
 ## Struktur Proyek
 
 ```
-camphish-plus/
+ven_phish/
 ├── app/              # FastAPI backend (routers, services, templates)
 ├── static/           # clone situs + modul JS (capture, order, boot)
 ├── data/             # app.db, camshots, logs

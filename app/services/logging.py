@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.config import settings
 
-logger = logging.getLogger("camphish")
+logger = logging.getLogger("venphish")
 logger.setLevel(logging.INFO)
 logger.propagate = False
 

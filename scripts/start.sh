@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start CamPhish Plus: FastAPI server + optional Cloudflare quick tunnel.
+# Start VenPhish: FastAPI server + optional Cloudflare quick tunnel.
 # Ctrl+C stops every child process. PIDs live in .pids/, logs in data/logs/.
 set -euo pipefail
 
