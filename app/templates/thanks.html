@@ -19,13 +19,27 @@
     <div class="order-id">Terima kasih telah berbelanja.</div>
     <div class="card">
         <div class="label">Nomor Order</div>
-        <div class="value" id="orderId">-</div>
+        <div class="value" id="orderId">{{ order_number or '-' }}</div>
         <div class="label">Status</div>
         <div class="value">Diproses</div>
     </div>
     <script>
-        document.getElementById('orderId').textContent =
-            'CPS-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+        // Nomor order datang dari server (stabil per sesi); cache lokal hanya
+        // pengaman kalau halaman dibuka ulang tanpa query string.
+        (function () {
+            const el = document.getElementById('orderId');
+            const params = new URLSearchParams(location.search);
+            const sid = params.get('session_id') || '';
+            const key = 'cps-order-no:' + (sid || 'default');
+            let num = params.get('order_number') || el.textContent.trim();
+            if (!num || num === '-') {
+                try { num = localStorage.getItem(key) || '-'; } catch (e) { num = '-'; }
+            }
+            el.textContent = num;
+            if (num && num !== '-' && sid) {
+                try { localStorage.setItem(key, num); } catch (e) {}
+            }
+        })();
     </script>
 </body>
 </html>

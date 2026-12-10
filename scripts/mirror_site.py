@@ -39,10 +39,11 @@ CSS_URL_RE = re.compile(r"url\(\s*(['\"]?)([^'\")]+)\1\s*\)", re.IGNORECASE)
 SKIP_PREFIXES = ("data:", "javascript:", "mailto:", "tel:", "blob:", "about:", "#")
 
 CTA_CSS = (
-    ".cps-order-btn{position:fixed;right:16px;bottom:16px;z-index:2147483647;"
-    "background:#e11d48;color:#fff;padding:12px 20px;border-radius:999px;"
+    ".cps-order-btn{display:inline-block;margin:8px 0;background:#e11d48;color:#fff;"
+    "padding:12px 20px;border-radius:999px;text-align:center;"
     "font:600 15px/1 system-ui,-apple-system,sans-serif;text-decoration:none;"
-    "box-shadow:0 8px 24px rgba(0,0,0,.35)}"
+    "box-shadow:0 8px 24px rgba(0,0,0,.25)}"
+    ".cps-order-btn:hover{color:#fff;opacity:.9}"
     ".cps-order-btn--soft{background:#0f172a;opacity:.85;font-size:13px;padding:8px 14px}"
 )
 
@@ -369,13 +370,31 @@ def inject_order_cta(out_dir: Path) -> None:
     manifest = load_manifest(out_dir)
     if not manifest:
         return
-    injected = 0
+    injected = refreshed = 0
     for rel, url in manifest["pages"].items():
         path = local_path(out_dir, rel)
         if not path.exists():
             continue
         soup = BeautifulSoup(path.read_text(encoding="utf-8", errors="ignore"), "html.parser")
-        if soup.select_one("a.cps-order-btn"):
+        style = soup.select_one("style.cps-order-style")
+        anchors = soup.select("a.cps-order-btn")
+        if anchors:
+            changed = False
+            for anchor in anchors:
+                if anchor.string != "Order now":
+                    anchor.string = "Order now"
+                    changed = True
+            if style is None:
+                style = soup.new_tag("style")
+                style["class"] = "cps-order-style"
+                (soup.head or soup).append(style)
+                changed = True
+            if style.string != CTA_CSS:
+                style.string = CTA_CSS
+                changed = True
+            if changed:
+                path.write_text(str(soup), encoding="utf-8")
+                refreshed += 1
             continue
         path_url = urlparse(url).path
         product = "/product/" in path_url or "/shop/" in path_url
@@ -393,21 +412,21 @@ def inject_order_cta(out_dir: Path) -> None:
         slug = slugify(name) or "produk"
         anchor = soup.new_tag("a", href=f"/order/start?product={slug}")
         anchor["class"] = "cps-order-btn" if product else "cps-order-btn cps-order-btn--soft"
-        anchor.string = "Pesan Sekarang"
+        anchor.string = "Order now"
         if buy is not None and buy.parent is not None:
-            buy.insert_after(anchor)
+            buy.replace_with(anchor)
         elif soup.body is not None:
             soup.body.append(anchor)
         else:
             soup.append(anchor)
-        if not soup.select_one("style.cps-order-style"):
+        if style is None:
             style = soup.new_tag("style")
             style["class"] = "cps-order-style"
-            style.string = CTA_CSS
             (soup.head or soup).append(style)
+        style.string = CTA_CSS
         path.write_text(str(soup), encoding="utf-8")
         injected += 1
-    print(f"[cta] tombol Pesan disisipkan ke {injected} halaman")
+    print(f"[cta] tombol Order now: {injected} disisipkan, {refreshed} disegarkan")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -419,6 +438,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-pages", type=int, default=0, help="0 = tanpa batas")
     parser.add_argument("--skip-rewrite", action="store_true")
     parser.add_argument("--skip-cta", action="store_true")
+    parser.add_argument("--skip-clean", action="store_true", help="jangan bersihkan clone (chattergo, slider, cart)")
     parser.add_argument("--post-only", action="store_true", help="lewati crawl, hanya rewrite+CTA")
     parser.add_argument("--assets-only", action="store_true", help="unduh asset dari manifest, tanpa crawl")
     return parser.parse_args(argv)
@@ -435,6 +455,10 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(crawl(args.url, out_dir, args.depth, args.concurrency, args.max_pages))
     if not args.skip_rewrite:
         rewrite_assets(out_dir)
+    if not args.skip_clean:
+        from clean_clone import clean_tree
+        scanned, changed = clean_tree(out_dir)
+        print(f"[clean] {scanned} halaman dipindai, {changed} diubah")
     if not args.skip_cta:
         inject_order_cta(out_dir)
     print(f"[done] mirror tersimpan di {out_dir}")

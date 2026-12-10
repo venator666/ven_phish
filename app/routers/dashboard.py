@@ -127,6 +127,16 @@ async def dashboard(request: Request, db: DBSession = Depends(get_db), _=Depends
         })
     return templates.TemplateResponse(request, "dashboard.html", {"rows": rows})
 
+@router.post("/dashboard/spear/{campaign_id}/revoke")
+async def dashboard_spear_revoke(campaign_id: int, db: DBSession = Depends(get_db), _=Depends(require_auth)):
+    from app.models import SpearCampaign
+    c = db.get(SpearCampaign, campaign_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="campaign not found")
+    c.status = "expired"
+    db.commit()
+    return RedirectResponse(url="/dashboard/spear", status_code=303)
+
 @router.get("/dashboard/session/{session_id}", response_class=HTMLResponse)
 async def dashboard_session(request: Request, session_id: str, page: int = 1, ev_page: int = 1, db: DBSession = Depends(get_db), _=Depends(require_auth)):
     session = db.query(SessionModel).filter(SessionModel.id == session_id).first()
@@ -181,6 +191,22 @@ async def dashboard_session(request: Request, session_id: str, page: int = 1, ev
             "ws_token": ws_token,
         },
     )
+
+@router.get("/dashboard/spear", response_class=HTMLResponse)
+async def dashboard_spear(request: Request, db: DBSession = Depends(get_db), _=Depends(require_auth)):
+    from app.models import SpearCampaign
+    from app.routers.spear import public_link
+    campaigns = db.query(SpearCampaign).order_by(SpearCampaign.id.desc()).all()
+    rows = [{"c": c, "link": public_link(c.token)} for c in campaigns]
+    counts = {"total": len(rows)}
+    for key in ("pending", "verified", "exhausted", "expired"):
+        counts[key] = sum(1 for r in rows if r["c"].status == key)
+    return templates.TemplateResponse(request, "spear.html", {
+        "rows": rows,
+        "counts": counts,
+        "ttl_hours": settings.SPEAR_TTL_HOURS,
+    })
+
 
 @router.get("/dashboard/login", response_class=HTMLResponse)
 async def login_form(request: Request, error: str = ""):

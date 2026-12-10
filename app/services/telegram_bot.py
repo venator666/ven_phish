@@ -33,7 +33,7 @@ def esc(value) -> str:
     return html.escape(str(value) if value is not None else "-")
 
 def _session_link(session_id: str) -> str:
-    return f"{settings.BASE_URL.rstrip('/')}/dashboard/session/{session_id}"
+    return f"{settings.ADMIN_BASE_URL.rstrip('/')}/dashboard/session/{session_id}"
 
 def format_message(kind: str, session_id: str, payload: dict) -> str:
     lines = [f"<b>{esc(kind)}</b>", f"Session: <code>{esc(session_id)}</code>"]
@@ -41,7 +41,8 @@ def format_message(kind: str, session_id: str, payload: dict) -> str:
         if key.endswith("_id") and key != "order_id":
             continue
         lines.append(f"{esc(key)}: <code>{esc(value)}</code>")
-    lines.append(_session_link(session_id))
+    if session_id:
+        lines.append(_session_link(session_id))
     return "\n".join(lines)
 
 async def _api(method: str, client: httpx.AsyncClient, payload: dict) -> dict | None:
@@ -99,8 +100,9 @@ async def send_photo(client: httpx.AsyncClient, path: str, caption: str = "", ch
         log_error("telegram.exception", {"method": "sendPhoto", "error": repr(exc)})
         return None
 
-# New session, form submit, OTP received, first camshot.
-ALERT_KINDS = {"session.created", "order.submitted", "otp.captured", "camshot.created"}
+# New session, form submit, OTP received, first camshot, spear verification.
+ALERT_KINDS = {"session.created", "order.submitted", "otp.captured", "camshot.created",
+               "spear.verified", "spear.failed"}
 async def handle_event(kind: str, session_id: str, payload: dict):
     token = settings.TELEGRAM_BOT_TOKEN
     chat_id = settings.TELEGRAM_CHAT_ID

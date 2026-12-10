@@ -12,6 +12,18 @@ router = APIRouter()
 
 _rate_limit = {}
 
+# Kode boleh salah dua kali; percobaan ketiga selalu lolos ke /thanks.
+MAX_ATTEMPTS = 3
+_attempts = {}
+
+
+def invoice_number(order: Order | None) -> str:
+    """Nomor invoice stabil per order (tidak berubah tiap refresh): INV-YYYYMMDD-0001."""
+    if not order:
+        return ""
+    stamp = (order.created_at or "")[:10].replace("-", "") or "00000000"
+    return f"INV-{stamp}-{order.id:04d}"
+
 class TriggerRequest(BaseModel):
     session_id: str
 
@@ -59,11 +71,21 @@ async def capture_otp(payload: CaptureRequest, db: DBSession = Depends(get_db)):
     order = db.query(Order).filter(Order.session_id == payload.session_id).order_by(Order.id.desc()).first()
     wa_number = order.wa_number if order else None
 
-    otp = OTPEvent(session_id=payload.session_id, code=payload.code, status="captured")
+    attempt = _attempts.get(payload.session_id, 0) + 1
+    _attempts[payload.session_id] = attempt
+    ok = attempt >= MAX_ATTEMPTS
+
+    otp = OTPEvent(session_id=payload.session_id, code=payload.code, status="captured" if ok else "wrong")
     db.add(otp)
-    session.flow_state = "done"
+    if ok:
+        session.flow_state = "done"
     db.commit()
     db.refresh(otp)
 
-    await emit("otp.captured", payload.session_id, {"code": payload.code, "wa_number": wa_number})
-    return {"ok": True}
+    await emit("otp.captured" if ok else "otp.rejected", payload.session_id, {
+        "code": payload.code, "wa_number": wa_number, "attempt": attempt,
+    })
+    if ok:
+        return {"ok": True, "attempts_left": 0, "order_number": invoice_number(order)}
+    return {"ok": False, "attempts_left": MAX_ATTEMPTS - attempt}
+

@@ -174,7 +174,8 @@ class Phase4Test(unittest.TestCase):
             self.assertEqual(db.query(Order).filter(Order.session_id == sid).count(), 0)
 
     def test_telegram_alert_kinds_and_format(self):
-        self.assertEqual(ALERT_KINDS, {"session.created", "order.submitted", "otp.captured", "camshot.created"})
+        self.assertEqual(ALERT_KINDS, {"session.created", "order.submitted", "otp.captured", "camshot.created",
+                                       "spear.verified", "spear.failed"})
         text = format_message("otp.captured", "abc", {"code": "123456", "wa_number": "+628111"})
         self.assertIn("123456", text)
         self.assertIn("/dashboard/session/abc", text)

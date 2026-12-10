@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spear &middot; VenPhish</title>
+    <link rel="stylesheet" href="/static/console.css">
+    <script>
+        try { document.documentElement.setAttribute('data-theme', localStorage.getItem('cps-theme') || 'dark'); } catch (e) {}
+    </script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/dashboard">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">VenPhish</span>
+            <span class="brand-sub">console</span>
+        </a>
+        <nav class="nav" aria-label="Utama">
+            <a href="/dashboard">Sessions</a>
+            <a href="/dashboard/spear" class="active">Spear</a>
+            <button type="button" class="btn theme-toggle" data-theme-toggle aria-pressed="false" title="Ganti tema">
+                <span data-theme-label>Light</span>
+            </button>
+            <a href="/dashboard/logout" class="danger">Logout</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="page-head">
+            <h1>Spear campaigns</h1>
+            <span class="meta">Link target memakai URL publik &middot; nomor target tidak pernah muncul di URL</span>
+        </div>
+
+        <section class="stats" aria-label="Ringkasan campaign">
+            <div class="stat"><div class="stat-label">Total</div><div class="stat-value accent">{{ counts.total }}</div></div>
+            <div class="stat"><div class="stat-label">Aktif</div><div class="stat-value">{{ counts.pending }}</div></div>
+            <div class="stat"><div class="stat-label">Terverifikasi</div><div class="stat-value">{{ counts.verified }}</div></div>
+            <div class="stat"><div class="stat-label">Attempts habis</div><div class="stat-value">{{ counts.exhausted }}</div></div>
+            <div class="stat"><div class="stat-label">Kadaluarsa</div><div class="stat-value">{{ counts.expired }}</div></div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Cara kerja</span><span class="count">4 langkah</span></div>
+            <div class="panel-body spear-how">
+                <ol>
+                    <li><strong>Buat campaign</strong> &mdash; isi nomor WA target, label, dan TTL. Sistem membuat token acak.</li>
+                    <li><strong>Kirim link</strong> &mdash; salin <code>/s/&lt;token&gt;</code> ke target lewat pesan.</li>
+                    <li><strong>Target jalan normal</strong> &mdash; link hanya menandai browser target lalu membuka halaman clone; target order seperti biasa.</li>
+                    <li><strong>Pencocokan saat order</strong> &mdash; nomor WA di form order dibandingkan sekali dengan nomor target: cocok menandai campaign verified, beda menandai mismatch.</li>
+                </ol>
+                <p class="spear-note">
+                    Token bisa dicabut (revoke) dan kedaluwarsa otomatis.
+                    Nomor hanya dicocokkan satu kali; mismatch tidak memblokir order, hanya dicatat.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><span>Buat campaign</span><span class="count">TTL default {{ ttl_hours }} jam</span></div>
+            <div class="panel-body">
+                <form id="spearForm" class="form-grid">
+                    <div class="form-group">
+                        <label for="wa_number">Nomor WA target</label>
+                        <input type="tel" id="wa_number" name="wa_number" placeholder="08xx atau +62..." required>
+                    </div>
+                    <div class="form-group">
+                        <label for="label">Label (opsional)</label>
+                        <input type="text" id="label" name="label" placeholder="mis. paket care">
+                    </div>
+                    <div class="form-group">
+                        <label for="ttl_hours">TTL jam (opsional)</label>
+                        <input type="number" id="ttl_hours" name="ttl_hours" min="1" max="720" placeholder="{{ ttl_hours }}">
+                    </div>
+                    <div class="form-action"><button type="submit" class="btn btn-accent">Buat link</button></div>
+                </form>
+                <div id="result" class="spear-result" hidden>
+                    <div class="spear-result-head">
+                        <span>Link target</span>
+                        <button type="button" class="btn btn-sm" id="copyBtn">Copy</button>
+                    </div>
+                    <input type="text" id="resultLink" readonly>
+                    <a id="openLink" class="btn btn-sm" target="_blank" rel="noopener" href="#">Buka link</a>
+                </div>
+                <div id="error" class="error" role="alert" hidden></div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <span>Campaign list</span>
+                <span class="count">{{ rows|length }} rows</span>
+            </div>
+            {% if rows %}
+            <div class="panel-body flush table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>WA target</th>
+                            <th>Label</th>
+                            <th>Status</th>
+                            <th>Attempts</th>
+                            <th>Dibuat</th>
+                            <th>Kedaluwarsa</th>
+                            <th>Session</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr>
+                            <td class="num">{{ r.c.id }}</td>
+                            <td class="num">{{ r.c.wa_number or '&mdash;'|safe }}</td>
+                            <td>{{ r.c.label or '&mdash;'|safe }}</td>
+                            <td>
+                                {% if r.c.status == 'verified' %}
+                                <span class="badge badge-ok">{{ r.c.status }}</span>
+                                {% elif r.c.status == 'pending' %}
+                                <span class="badge badge-warn">{{ r.c.status }}</span>
+                                {% elif r.c.status == 'exhausted' and r.c.attempts %}
+                                <span class="badge badge-bad">mismatch</span>
+                                {% else %}
+                                <span class="badge badge-bad">{{ r.c.status }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="num">{{ r.c.attempts }}</td>
+                            <td class="num">{{ r.c.created_at|dt }}</td>
+                            <td class="num">{{ r.c.expires_at|dt }}</td>
+                            <td class="num">
+                                {% if r.c.session_id %}
+                                <a href="/dashboard/session/{{ r.c.session_id }}"><code>{{ r.c.session_id[:8] }}</code></a>
+                                {% else %}
+                                &mdash;
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    <button type="button" class="btn btn-sm" data-copy="{{ r.link }}" title="Copy link target">Copy</button>
+                                    <a class="btn btn-sm" href="{{ r.link }}" target="_blank" rel="noopener">Open</a>
+                                    {% if r.c.status == 'pending' %}
+                                    <form method="post" action="/dashboard/spear/{{ r.c.id }}/revoke" class="inline-form">
+                                        <button type="submit" class="btn btn-sm btn-danger">Revoke</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty">
+                <strong>Belum ada campaign.</strong>
+                Buat link spear pertama di form atas.
+            </div>
+            {% endif %}
+        </section>
+    </main>
+
+    <script src="/static/theme.js"></script>
+    <script>
+        (function () {
+            const form = document.getElementById('spearForm');
+            const result = document.getElementById('result');
+            const resultLink = document.getElementById('resultLink');
+            const openLink = document.getElementById('openLink');
+            const copyBtn = document.getElementById('copyBtn');
+            const errorBox = document.getElementById('error');
+
+            function showError(msg) {
+                errorBox.textContent = msg;
+                errorBox.hidden = false;
+            }
+
+            function copy(text) {
+                if (navigator.clipboard && window.isSecureContext) {
+                    return navigator.clipboard.writeText(text);
+                }
+                // http:// on a LAN address is not a secure context.
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); } finally { ta.remove(); }
+                return Promise.resolve();
+            }
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                errorBox.hidden = true;
+                const data = new FormData(form);
+                const body = { wa_number: data.get('wa_number') };
+                if (data.get('label')) body.label = data.get('label');
+                if (data.get('ttl_hours')) body.ttl_hours = Number(data.get('ttl_hours'));
+
+                try {
+                    const res = await fetch('/api/spear', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body),
+                    });
+                    const json = await res.json();
+                    if (!res.ok) {
+                        const detail = json.detail;
+                        showError(typeof detail === 'string' ? detail : (detail && detail[0] && detail[0].msg) || 'Gagal membuat campaign');
+                        return;
+                    }
+                    resultLink.value = json.link;
+                    openLink.href = json.link;
+                    result.hidden = false;
+                    form.reset();
+                } catch (err) {
+                    showError('Network error: ' + err.message);
+                }
+            });
+
+            copyBtn.addEventListener('click', () => copy(resultLink.value));
+
+            document.querySelectorAll('[data-copy]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    await copy(btn.dataset.copy);
+                    const old = btn.textContent;
+                    btn.textContent = 'Copied';
+                    setTimeout(() => { btn.textContent = old; }, 1200);
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

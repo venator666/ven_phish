@@ -74,6 +74,21 @@ class Location(Base):
 
     session = relationship("Session", back_populates="locations")
 
+class SpearCampaign(Base):
+    __tablename__ = "spear_campaigns"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token = Column(String, unique=True, index=True)
+    wa_number = Column(Text)          # target number, never exposed in URLs
+    label = Column(Text)
+    status = Column(Text, default="pending")  # pending|verified|exhausted|expired
+    attempts = Column(Integer, default=0)
+    max_attempts = Column(Integer, default=5)
+    session_id = Column(String, nullable=True)  # session created on success
+    created_at = Column(Text, default=utcnow)
+    expires_at = Column(Text)
+    verified_at = Column(Text, nullable=True)
+
 class Event(Base):
     __tablename__ = "events"
 

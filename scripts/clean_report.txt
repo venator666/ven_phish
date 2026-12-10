@@ -1,0 +1,10 @@
+files: 4230
+chattergo_script: 0
+chatterGo_host: 0
+pagebuilder_slider: 0
+minicart: 0
+header_cart: 0
+tocart: 1293
+add_to_cart_text: 2452
+pesan_sekarang: 165
+order_now: 42056

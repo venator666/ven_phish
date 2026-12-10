@@ -409,6 +409,49 @@ input[type="text"]:focus, input[type="password"]:focus { outline: none; border-c
 .hint { margin-top: 1.25rem; font-size: 0.6875rem; color: var(--muted); text-align: center; }
 .hint code { color: var(--text); }
 
+/* ---- spear ---- */
+
+input[type="tel"], input[type="number"] {
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.875rem;
+}
+input[type="tel"]:focus, input[type="number"]:focus, input[type="text"]:focus { outline: none; border-color: var(--accent); }
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0 1rem;
+    align-items: end;
+}
+.form-action { margin-bottom: 1rem; }
+
+.spear-how ol { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+.spear-how li { margin-bottom: 0.35rem; }
+.spear-note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+
+.spear-result { margin-top: 0.5rem; }
+.spear-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+}
+.spear-result input { margin-bottom: 0.5rem; }
+
+.row-actions { display: flex; align-items: center; gap: 0.3rem; }
+.inline-form { display: inline; margin: 0; }
+
 /* ---- responsive ---- */
 
 @media (max-width: 720px) {

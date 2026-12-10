@@ -13,6 +13,8 @@ mkdir -p "$PID_DIR" "$LOG_DIR"
 env_val() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n1; }
 HOST="$(env_val APP_HOST)"; HOST="${HOST:-0.0.0.0}"
 PORT="$(env_val APP_PORT)"; PORT="${PORT:-8080}"
+ADMIN_HOST="$(env_val ADMIN_HOST)"; ADMIN_HOST="${ADMIN_HOST:-127.0.0.1}"
+ADMIN_PORT="$(env_val ADMIN_PORT)"; ADMIN_PORT="${ADMIN_PORT:-1337}"
 
 cleanup() {
   trap - INT TERM EXIT
@@ -31,9 +33,15 @@ if [ -f "$ROOT/venv/bin/activate" ]; then
   source "$ROOT/venv/bin/activate"
 fi
 
-uvicorn app.main:app --host "$HOST" --port "$PORT" > "$LOG_DIR/server.log" 2>&1 &
+# Public instance: what the tunnel exposes (clone pages + spear link).
+uvicorn app.main:public_app --host "$HOST" --port "$PORT" > "$LOG_DIR/server.log" 2>&1 &
 echo $! > "$PID_DIR/server.pid"
-echo "[start] server: http://localhost:$PORT (pid $(cat "$PID_DIR/server.pid"))"
+echo "[start] public server: http://localhost:$PORT (pid $(cat "$PID_DIR/server.pid"))"
+
+# Admin instance: dashboard, /ws, /data. Loopback only, never tunneled.
+uvicorn app.main:app --host "$ADMIN_HOST" --port "$ADMIN_PORT" > "$LOG_DIR/admin.log" 2>&1 &
+echo $! > "$PID_DIR/admin.pid"
+echo "[start] admin server: http://$ADMIN_HOST:$ADMIN_PORT (pid $(cat "$PID_DIR/admin.pid"))"
 
 TUNNEL_URL=""
 if command -v cloudflared >/dev/null 2>&1; then
@@ -49,6 +57,6 @@ else
   echo "[start] cloudflared tidak ditemukan, hanya server lokal"
 fi
 
-echo "[start] dashboard: http://localhost:$PORT/dashboard"
+echo "[start] dashboard: http://$ADMIN_HOST:$ADMIN_PORT/dashboard"
 echo "[start] Ctrl+C untuk berhenti"
 wait

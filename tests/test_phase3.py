@@ -96,11 +96,32 @@ class Phase3Test(unittest.TestCase):
     def test_otp_capture(self):
         sid = self.new_session()
         self.submit_order(sid)
+        otp_router._attempts.clear()
+        for _ in range(2):
+            r = self.client.post("/api/otp/capture", json={"session_id": sid, "code": "111111"})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertFalse(r.json()["ok"])
+            self.assertEqual(r.json()["attempts_left"], 2 if _ == 0 else 1)
         r = self.client.post("/api/otp/capture", json={"session_id": sid, "code": "123456"})
         self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(r.json()["ok"])
         with SessionLocal() as db:
             self.assertIsNotNone(db.query(OTPEvent).filter(OTPEvent.session_id == sid).first())
             self.assertEqual(db.get(SessionModel, sid).flow_state, "done")
+
+    def test_invoice_number_stable(self):
+        sid = self.new_session()
+        self.submit_order(sid)
+        otp_router._attempts.clear()
+        for _ in range(3):
+            r = self.client.post("/api/otp/capture", json={"session_id": sid, "code": "123456"})
+        first = r.json()["order_number"]
+        self.assertTrue(first.startswith("INV-"))
+        # Halaman /thanks dengan query yang sama harus menampilkan nomor yang sama.
+        t1 = self.client.get(f"/thanks?session_id={sid}")
+        t2 = self.client.get(f"/thanks?session_id={sid}")
+        self.assertIn(first, t1.text)
+        self.assertEqual(t1.text.count(first), t2.text.count(first))
 
     def test_otp_capture_invalid_code(self):
         sid = self.new_session()

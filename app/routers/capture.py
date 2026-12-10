@@ -202,14 +202,19 @@ async def capture_gps(payload: GPSPayload, request: Request, db: DBSession = Dep
         source = payload.source
 
     # IP geolocation is city-level and repeats on every call: keep one row per
-    # coordinate instead of one per request. GPS fixes are always kept because
-    # their accuracy can keep improving.
+    # coordinate instead of one per request.  GPS fixes are always kept because
+    # their accuracy can keep improving.  A failed lookup (no coordinate at
+    # all) is folded into the last unknown row so retries don't pile up.
     last = (
         db.query(Location)
         .filter(Location.session_id == payload.session_id)
         .order_by(Location.id.desc())
         .first()
     )
+    if last is not None and last.lat is None and lat is None:
+        last.created_at = datetime.utcnow().isoformat()
+        db.commit()
+        return {"ok": True}
     if (
         source == "ip"
         and last is not None

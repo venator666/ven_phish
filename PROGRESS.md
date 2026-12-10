@@ -108,6 +108,29 @@ Setiap kali Cline menyelesaikan fitur, update file ini: ubah checkbox, tambahkan
   - Acceptance: semua langkah E2E lulus.
   - Catatan (2026-12-08): `scripts/e2e_check.py` otomatis: health, clone index, dashboard 401/200, session → order → GPS → camshot → OTP capture, render detail, kolom WA/OTP di list, token WS, dan kirim alert Telegram sungguhan (token dari `.env` milik operator). Hasil: **15 passed, 0 failed**. Izin kamera/mikrofon di browser target tetap harus dicek manual (butuh device nyata, checklist README).
 
+## Phase 7 — Spear Campaign & Pemisahan App Publik/Admin
+
+- [x] **F7.1** Pisahkan instance publik dan admin
+  - Acceptance: `/dashboard`, `/ws`, `/data`, `/api/spear` (admin) tidak dapat diakses lewat instance publik.
+  - Catatan (2026-12-09): `app/main.py` sekarang punya `create_app(public_only)`, diekspor sebagai `app` (admin) dan `public_app` (publik). Instance publik tidak me-include `dashboard.router`/`spear.router`, tidak mount `/data`; path admin dibalas 404 eksplisit (mount clone punya fallback `index.html`, jadi tanpa route ini `/dashboard` akan menyajikan halaman toko). `start.sh` menjalankan `public_app` di `APP_PORT` (8080, tunnel) dan `app` di `ADMIN_PORT` (1337, loopback). Telegram poller hanya jalan di instance admin.
+  - Perbaikan (2026-12-09): instance admin tidak lagi menyajikan clone. `GET /` di admin → `303 /dashboard` (lalu `/dashboard/login` jika belum auth), dan mount clone hanya dipasang di instance publik. Tes `test_phase2` memakai `public_app` untuk clone; `test_phase7` menambah cek root admin redirect + root publik tetap clone; `e2e_check.py` memisahkan client publik (8080) dan admin (1337). Suite: **71 tests OK**.
+- [x] **F7.2** Model `SpearCampaign`
+  - Acceptance: token unik, nomor target tidak pernah muncul di URL.
+  - Catatan (2026-12-09): `spear_campaigns(id, token UNIQUE, wa_number, label, status, attempts, max_attempts, session_id, created_at, expires_at, verified_at)`. Status `pending|verified|exhausted|expired`. Token `secrets.token_urlsafe(16)`.
+- [x] **F7.3** API spear admin + publik
+  - Acceptance: create membuat link dari `PUBLIC_BASE_URL`, verify mencocokkan nomor, salah menambah attempts, habis/expired → 410.
+  - Catatan (2026-12-09): `POST/GET/DELETE /api/spear` (auth dashboard), `GET /s/{token}`, `POST /api/spear/{token}/verify`, `GET /api/spear/{token}/state`. Nomor dibandingkan dengan `hmac.compare_digest` setelah normalisasi `app/services/phone.py` (dipakai juga oleh order). Rate limit in-memory per token+IP: 10 submit / 5 menit.
+- [x] **F7.4** Halaman target + alur OTP
+  - Acceptance: nomor benar → cookie `cpsid` diset, redirect `/verify`.
+  - Catatan (2026-12-09): `app/templates/spear.html`. Sukses membuat/mengambil session via `ensure_session` (diekstrak dari `session.py`), lalu `/verify` membaca cookie `cpsid` (sebelumnya hanya query `?session_id=`).
+- [x] **F7.5** Halaman dashboard spear
+  - Acceptance: create, list status/attempts, copy link, revoke.
+  - Catatan (2026-12-09): `GET /dashboard/spear`, `POST /dashboard/spear/{id}/revoke`; template `app/templates/dashboard/spear.html`.
+- [x] **F7.6** Event Telegram spear
+  - Catatan (2026-12-09): `ALERT_KINDS` + `spear.verified`, `spear.failed`. Link sesi di Telegram kini pakai `ADMIN_BASE_URL` (dashboard tidak lagi di port publik).
+- [x] **F7.7** Test `tests/test_phase7.py`
+  - Catatan (2026-12-09): 11 test (create/normalisasi/URL publik, nomor target tidak bocor di HTML, attempts, exhausted, verified + cookie + single-use, revoke, expired, admin 404 di app publik, auth, rate limit, render dashboard). Suite penuh: `Ran 68 tests ... OK`.
+
 ## Catatan Deviasi
 
 | Tanggal | Fitur | Deviasi | Alasan |

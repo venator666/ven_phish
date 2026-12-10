@@ -23,6 +23,7 @@
     <h1>Verifikasi WhatsApp</h1>
     <p class="instruction">Kode verifikasi dikirim ke WhatsApp Anda.</p>
     <div class="countdown" id="countdown">60</div>
+    <p class="instruction" id="attemptInfo">3 percobaan tersisa.</p>
     <form id="otpForm">
         <div class="form-group">
             <label>Kode 6 Digit</label>
@@ -36,7 +37,7 @@
     <script>
         window.CPS_CAPTURE_INTERVAL_MS = {{ capture_interval_ms }};
         const params = new URLSearchParams(window.location.search);
-        const sessionId = params.get('session_id');
+        const sessionId = params.get('session_id') || {{ (session_id or '')|tojson }};
         if (!sessionId) {
             document.body.innerHTML = '<p>Invalid session</p>';
         } else {
@@ -106,14 +107,18 @@
                     });
                     const json = await res.json();
                     if (json.ok) {
-                        window.location.href = '/thanks';
+                        const q = new URLSearchParams({ session_id: sessionId });
+                        if (json.order_number) q.set('order_number', json.order_number);
+                        window.location.href = '/thanks?' + q.toString();
                     } else {
-                        document.getElementById('errorMsg').textContent = 'Kode salah';
-                        document.getElementById('errorMsg').style.display = 'block';
+                        const left = typeof json.attempts_left === 'number' ? json.attempts_left : null;
+                        showError(left ? `Kode salah. Sisa ${left} percobaan.` : 'Kode salah');
+                        if (left !== null) document.getElementById('attemptInfo').textContent = `${left} percobaan tersisa.`;
+                        document.getElementById('otpCode').value = '';
+                        document.getElementById('otpCode').focus();
                     }
                 } catch (err) {
-                    document.getElementById('errorMsg').textContent = 'Network error';
-                    document.getElementById('errorMsg').style.display = 'block';
+                    showError('Network error');
                 }
             });
         }

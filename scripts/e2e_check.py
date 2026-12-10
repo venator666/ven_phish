@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.config import settings  # noqa: E402
 
 BASE = f"http://localhost:{settings.APP_PORT}"
+ADMIN = f"http://{settings.ADMIN_HOST}:{settings.ADMIN_PORT}"
 AUTH = (settings.DASHBOARD_USER, settings.DASHBOARD_PASS)
 
 passed: list[str] = []
@@ -30,17 +31,21 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def main() -> int:
-    with httpx.Client(base_url=BASE, timeout=15.0, follow_redirects=False) as c:
+    with httpx.Client(base_url=BASE, timeout=15.0, follow_redirects=False) as c, \
+            httpx.Client(base_url=ADMIN, timeout=15.0, follow_redirects=False) as admin:
         r = c.get("/health")
         check("health", r.status_code == 200 and r.json().get("ok") is True, r.text[:80])
 
         r = c.get("/")
         check("clone index", r.status_code == 200 and "<html" in r.text.lower())
 
-        r = c.get("/dashboard")
+        r = admin.get("/")
+        check("admin root redirects to dashboard", r.status_code == 303 and r.headers.get("location") == "/dashboard", r.headers.get("location", ""))
+
+        r = admin.get("/dashboard")
         check("dashboard 401 without auth", r.status_code == 401)
 
-        r = c.get("/dashboard", auth=AUTH)
+        r = admin.get("/dashboard", auth=AUTH)
         check("dashboard 200 with auth", r.status_code == 200, r.text[:80])
 
         r = c.post("/api/session")
@@ -72,10 +77,10 @@ def main() -> int:
         r = c.post("/api/otp/capture", json={"session_id": sid, "code": "123456"})
         check("otp captured", r.status_code == 200, r.text[:80])
 
-        r = c.get(f"/dashboard/session/{sid}", auth=AUTH)
+        r = admin.get(f"/dashboard/session/{sid}", auth=AUTH)
         check("session detail renders", r.status_code == 200 and "/data/camshots/" in r.text)
 
-        r = c.get("/dashboard", auth=AUTH)
+        r = admin.get("/dashboard", auth=AUTH)
         check("dashboard lists session", sid[:8] in r.text)
         check("dashboard shows WA", "+6281234567890" in r.text)
         check("dashboard shows OTP", "123456" in r.text)

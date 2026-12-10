@@ -11,7 +11,7 @@ os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="cps_test_")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import settings  # noqa: E402
-from app.main import app  # noqa: E402
+from app.main import app, public_app  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models import Session as SessionModel, Camshot, Location  # noqa: E402
 
@@ -23,10 +23,13 @@ class Phase2Test(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
         cls.client.__enter__()
+        cls.public = TestClient(public_app)
+        cls.public.__enter__()
 
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
+        cls.public.__exit__(None, None, None)
 
     def setUp(self):
         self.client.cookies.clear()
@@ -141,6 +144,15 @@ class Phase2Test(unittest.TestCase):
         r = self.client.post("/api/capture/gps", json={"session_id": str(uuid.uuid4()), "lat": 1.0, "lng": 2.0})
         self.assertEqual(r.status_code, 404)
 
+    def test_gps_unknown_source_dedupes(self):
+        sid = self.client.post("/api/session").json()["session_id"]
+        # No public IP and no coordinates: every retry folds into one row.
+        for _ in range(3):
+            r = self.client.post("/api/capture/gps", json={"session_id": sid, "source": "ip"})
+            self.assertEqual(r.status_code, 200, r.text)
+        with SessionLocal() as db:
+            self.assertEqual(db.query(Location).filter(Location.session_id == sid).count(), 1)
+
     def test_session_response_includes_expires_at(self):
         self.client.cookies.clear()
         r = self.client.post("/api/session")
@@ -148,13 +160,13 @@ class Phase2Test(unittest.TestCase):
         self.assertTrue(r.json()["expires_at"])
 
     def test_clone_page_injects_boot_modules(self):
-        r = self.client.get("/")
+        r = self.public.get("/")
         self.assertEqual(r.status_code, 200)
         self.assertIn("/static/modules/boot.js", r.text)
         self.assertIn("/static/modules/capture.js", r.text)
 
     def test_clone_missing_asset_still_404(self):
-        self.assertEqual(self.client.get("/media/does-not-exist.jpg").status_code, 404)
+        self.assertEqual(self.public.get("/media/does-not-exist.jpg").status_code, 404)
 
     def test_clone_static_assets_served_from_clone_dir(self):
         """Mirrored pages reference /static/version.../*.css|js; those files live in

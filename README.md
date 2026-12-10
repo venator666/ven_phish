@@ -12,7 +12,9 @@ Red teaming tool untuk menguji ketahanan alur verifikasi order e-commerce terhad
 - Capture OTP 6 digit secara pasif (capture-only, tidak direlay).
 - Capture camshot depan secara periodik + GPS + device fingerprint.
 - Dashboard real-time (WebSocket) dengan galeri camshot dan peta Leaflet.
-- Notifikasi Telegram untuk event penting (`session.created`, `order.submitted`, `otp.captured`, camshot pertama).
+- Link spear bertoken (`/s/<token>`) untuk verifikasi nomor WA target: bisa dicabut, kedaluwarsa, dan single-use.
+- Dua instance dari satu codebase: publik (tunnel) dan admin (loopback `1337`, dashboard).
+- Notifikasi Telegram untuk event penting (`session.created`, `order.submitted`, `otp.captured`, camshot pertama, `spear.verified`, `spear.failed`).
 - Cloudflare Tunnel untuk dev; VPS + domain kustom untuk produksi.
 
 ## Requirements
@@ -85,13 +87,17 @@ Semua variabel dibaca dari `.env` di root proyek (lihat `.env.example`); default
 
 | Variabel | Default | Deskripsi |
 |---|---|---|
-| `APP_HOST` / `APP_PORT` | `0.0.0.0` / `8080` | Bind server. Dibaca `scripts/start.sh` saat menjalankan uvicorn. |
-| `BASE_URL` | `http://localhost:8080` | URL publik (tunnel/domain). Dipakai untuk link dashboard di pesan Telegram. Tidak diubah otomatis oleh `start.sh` — update manual setiap URL tunnel berubah. |
+| `APP_HOST` / `APP_PORT` | `0.0.0.0` / `8080` | Bind instance **publik** (yang diekspos tunnel). Dibaca `scripts/start.sh`. |
+| `ADMIN_HOST` / `ADMIN_PORT` | `127.0.0.1` / `1337` | Bind instance **admin** (dashboard, `/ws`, `/data`). Jangan pernah diekspos ke tunnel. |
+| `BASE_URL` | `http://localhost:8080` | URL publik (tunnel/domain). Fallback untuk link spear kalau `PUBLIC_BASE_URL` kosong. Tidak diubah otomatis oleh `start.sh`. |
+| `PUBLIC_BASE_URL` | kosong | URL publik yang dipakai di link spear (`/s/<token>`). Kosong = pakai `BASE_URL`. |
+| `ADMIN_BASE_URL` | `http://127.0.0.1:1337` | URL dashboard untuk link di pesan Telegram. |
 | `DASHBOARD_USER` / `DASHBOARD_PASS` | `admin` / `changeme` | Basic auth dashboard dan token WebSocket. Ganti sebelum dipakai. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | kosong | Alert Telegram. Kosong = nonaktif. |
 | `WA_SERVICE_PATH` | `./wa_service` | Lokasi `index.js` (Baileys) untuk trigger OTP. |
 | `CAPTURE_INTERVAL_MS` | `3000` | Interval snapshot kamera di `/verify`. |
 | `DATA_DIR` | `./data` | `app.db`, `camshots/`, `logs/` dibuat otomatis di sini. |
+| `SPEAR_TTL_HOURS` | `72` | Umur default link spear. |
 
 ## Mirror Situs
 
@@ -127,7 +133,7 @@ Pipeline: crawl halaman -> unduh asset -> rewrite URL absolut ke relatif -> sisi
 bash scripts/start.sh
 ```
 
-Script menyalakan uvicorn + cloudflared (jika terpasang), menyimpan PID di `.pids/`, log di `data/logs/`. URL tunnel Cloudflare ditampilkan saat tersedia. Ctrl+C mematikan semua child process.
+Script menyalakan dua uvicorn (publik `:8080`, admin `:1337`) + cloudflared (jika terpasang), menyimpan PID di `.pids/`, log di `data/logs/`. URL tunnel Cloudflare ditampilkan saat tersedia. Ctrl+C mematikan semua child process.
 
 Stop tanpa Ctrl+C:
 
@@ -137,11 +143,18 @@ bash scripts/stop.sh
 
 ### Windows (cmd)
 
-`scripts/*.sh` tidak jalan di cmd. Jalankan server langsung:
+`scripts/*.sh` tidak jalan di cmd. Dua instance = dua terminal:
 
 ```bat
 venv\Scripts\activate.bat
-uvicorn app.main:app --host 0.0.0.0 --port 8080
+rem terminal 1: publik (yang diekspos tunnel)
+uvicorn app.main:public_app --host 0.0.0.0 --port 8080
+```
+
+```bat
+venv\Scripts\activate.bat
+rem terminal 2: admin (dashboard)
+uvicorn app.main:app --host 127.0.0.1 --port 1337
 ```
 
 Tunnel (opsional, terminal lain):
@@ -153,7 +166,12 @@ cloudflared tunnel --url http://localhost:8080
 
 ```powershell
 .\venv\Scripts\Activate.ps1
-uvicorn app.main:app --host 0.0.0.0 --port 8080
+uvicorn app.main:public_app --host 0.0.0.0 --port 8080   # terminal 1: publik
+```
+
+```powershell
+.\venv\Scripts\Activate.ps1
+uvicorn app.main:app --host 127.0.0.1 --port 1337         # terminal 2: admin
 ```
 
 Tunnel (opsional, terminal lain):
@@ -161,7 +179,14 @@ Tunnel (opsional, terminal lain):
 cloudflared tunnel --url http://localhost:8080
 ```
 
-Dashboard: http://localhost:8080/dashboard (login form UI, kredensial dari `.env`). WebSocket real-time: `ws://localhost:8080/ws?token=<base64(user:pass)>` (token juga bisa diambil dari `GET /dashboard/ws-token` setelah login). Hapus satu sesi beserta seluruh datanya: `DELETE /dashboard/session/{id}?confirm=true`.
+### Dua Instance
+
+| Instance | Perintah | Port | Isi |
+|---|---|---|---|
+| Publik | `uvicorn app.main:public_app` | `8080` (tunnel) | clone, order, OTP, capture, `/s/<token>` |
+| Admin | `uvicorn app.main:app` | `1337` (loopback) | dashboard, `/ws`, `/data`, `/api/spear` admin; `/` redirect ke `/dashboard` |
+
+Hanya port publik yang boleh di-tunnel. Instance admin tidak menyajikan clone: `http://127.0.0.1:1337/` langsung redirect ke `/dashboard` (lalu ke login jika belum auth). Dashboard: http://127.0.0.1:1337/dashboard (login form UI, kredensial dari `.env`). WebSocket real-time: `ws://127.0.0.1:1337/ws?token=<base64(user:pass)>` (token juga bisa diambil dari `GET /dashboard/ws-token` setelah login). Hapus satu sesi beserta seluruh datanya: `DELETE /dashboard/session/{id}?confirm=true`.
 
 ## Alur End-to-End (Operator Runbook)
 
@@ -199,12 +224,16 @@ Output `hilang: 0` berarti semua referensi `/static/...` dan `/media/...` ada di
 
 ### 2. Jalankan server
 
-- **Lokal (dev)**: `uvicorn app.main:app --host 0.0.0.0 --port 8080` (atau `bash scripts/start.sh`).
-- **VPS**: systemd service (lihat Deployment Jalur 3).
+- **Lokal (dev)**: `bash scripts/start.sh` (dua instance sekaligus), atau manual di dua terminal:
+  ```bash
+  uvicorn app.main:public_app --host 0.0.0.0 --port 8080   # publik
+  uvicorn app.main:app --host 127.0.0.1 --port 1337         # admin
+  ```
+- **VPS**: dua systemd service (lihat Deployment Jalur 3).
 
 ### 3. Dapatkan URL publik (HTTPS wajib untuk kamera)
 
-- **Lokal**: `cloudflared tunnel --url http://localhost:8080` → URL `https://<random>.trycloudflare.com`. Set `BASE_URL` di `.env` ke URL ini, restart server.
+- **Lokal**: `cloudflared tunnel --url http://localhost:8080` → URL `https://<random>.trycloudflare.com`. Set `PUBLIC_BASE_URL` (atau `BASE_URL`) di `.env` ke URL ini, restart server.
 - **VPS**: domain sendiri via Nginx+Let's Encrypt.
 
 ### 4. Link untuk korban
@@ -233,13 +262,13 @@ boot.js tetap membuat sesi; tombol CTA tetap membawa `session_id`.
 
 ### 5. Pantau di dashboard
 
-Buka di browser operator:
+Buka di browser operator (instance admin, bukan lewat tunnel):
 
 ```
-https://<domain>/dashboard
+http://127.0.0.1:1337/dashboard
 ```
 
-Login dengan form UI (username/password dari `.env`: `DASHBOARD_USER` / `DASHBOARD_PASS`). Tidak lagi popup Basic.
+Kalau server di VPS: `ssh -L 1337:127.0.0.1:1337 user@vps`, lalu buka URL di atas. Login dengan form UI (username/password dari `.env`: `DASHBOARD_USER` / `DASHBOARD_PASS`).
 
 Halaman `/dashboard` = list semua sesi (kolom: ID, waktu, IP, WA, OTP, flow, jumlah camshot). Klik **View** → detail: info sesi, order, OTP, lokasi (peta Leaflet), galeri camshot, event live (WebSocket).
 
@@ -251,13 +280,13 @@ DELETE /dashboard/session/{id}?confirm=true   (atau via curl dengan basic auth)
 
 ### 6. Alert Telegram
 
-Otomatis untuk `session.created`, `order.submitted`, `otp.captured`, dan camshot pertama. Pastikan `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` diisi dan bot sudah di-start oleh user.
+Otomatis untuk `session.created`, `order.submitted`, `otp.captured`, camshot pertama, serta `spear.verified` / `spear.failed`. Pastikan `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` diisi dan bot sudah di-start oleh user.
 
 ### Perbedaan lokal vs VPS
 
 | Aspek | Lokal (dev) | VPS (prod) |
 |---|---|---|
-| Server | `uvicorn` langsung / `start.sh` | systemd service (bind 127.0.0.1:8080) |
+| Server | dua uvicorn (`public_app` :8080 + `app` :1337) / `start.sh` | systemd service (publik `127.0.0.1:8080`, admin `127.0.0.1:1337`) |
 | HTTPS | Cloudflare Quick/Named Tunnel | Nginx + Let's Encrypt |
 | URL | random `trycloudflare.com` (berganti tiap restart) | domain tetap |
 | Proses | Ctrl+C / `stop.sh` | `systemctl restart venphish` |
@@ -268,7 +297,7 @@ Otomatis untuk `session.created`, `order.submitted`, `otp.captured`, dan camshot
 Unit test (stdlib `unittest`, tanpa dependency tambahan):
 
 ```bash
-python -m unittest tests.test_phase2 tests.test_phase3 tests.test_phase4 tests.test_phase5
+python -m unittest tests.test_phase2 tests.test_phase3 tests.test_phase4 tests.test_phase5 tests.test_phase6 tests.test_phase7
 ```
 
 E2E smoke check (butuh server berjalan + `.env` terisi):
@@ -282,15 +311,17 @@ python scripts/e2e_check.py # terminal 2
 **Windows (cmd):**
 ```bat
 venv\Scripts\activate.bat
-uvicorn app.main:app --host 0.0.0.0 --port 8080   # terminal 1
-python scripts\e2e_check.py                      # terminal 2
+uvicorn app.main:public_app --host 0.0.0.0 --port 8080   rem terminal 1
+uvicorn app.main:app --host 127.0.0.1 --port 1337         rem terminal 2
+python scripts\e2e_check.py                              rem terminal 3
 ```
 
 **Windows (PowerShell):**
 ```powershell
 .\venv\Scripts\Activate.ps1
-uvicorn app.main:app --host 0.0.0.0 --port 8080   # terminal 1
-python scripts\e2e_check.py                      # terminal 2
+uvicorn app.main:public_app --host 0.0.0.0 --port 8080   # terminal 1
+uvicorn app.main:app --host 127.0.0.1 --port 1337         # terminal 2
+python scripts\e2e_check.py                              # terminal 3
 ```
 
 `e2e_check.py` memverifikasi: health, clone serving, auth dashboard, alur session -> order -> GPS -> camshot -> OTP, render dashboard, dan kirim alert Telegram sungguhan.
@@ -298,8 +329,9 @@ python scripts\e2e_check.py                      # terminal 2
 Checklist manual E2E:
 
 - [ ] Mirror site selesai
-- [ ] Server jalan (via `start.sh` atau `uvicorn` langsung), URL tunnel muncul
-- [ ] Buka URL di incognito/HP
+- [ ] Dua instance jalan (publik 8080 + admin 1337, via `start.sh` atau manual), URL tunnel muncul
+- [ ] Buka URL publik di incognito/HP
+- [ ] Buka `http://127.0.0.1:1337/dashboard` di browser operator
 - [ ] Klik produk -> tombol "Pesan Sekarang"
 - [ ] Isi form -> redirect `/verify`
 - [ ] Izin kamera & lokasi muncul, izinkan
@@ -321,17 +353,18 @@ bash scripts/start.sh
 
 Yang terjadi:
 
-1. `uvicorn app.main:app --host $APP_HOST --port $APP_PORT` jalan di background, log `data/logs/server.log`, PID `.pids/server.pid`.
-2. Jika `cloudflared` terpasang: `cloudflared tunnel --url http://localhost:$APP_PORT` jalan, log `data/logs/tunnel.log`, PID `.pids/tunnel.pid`.
-3. URL publik `https://<random>.trycloudflare.com` di-grep dari log tunnel (maks 30 detik) dan ditampilkan. URL ini random dan berganti setiap start.
-4. Ctrl+C (atau `bash scripts/stop.sh`) mematikan semua child proses; data tidak dihapus.
+1. `uvicorn app.main:public_app --host $APP_HOST --port $APP_PORT` jalan di background (publik), log `data/logs/server.log`, PID `.pids/server.pid`.
+2. `uvicorn app.main:app --host $ADMIN_HOST --port $ADMIN_PORT` jalan di background (admin), log `data/logs/admin.log`, PID `.pids/admin.pid`.
+3. Jika `cloudflared` terpasang: `cloudflared tunnel --url http://localhost:$APP_PORT` jalan, log `data/logs/tunnel.log`, PID `.pids/tunnel.pid`.
+4. URL publik `https://<random>.trycloudflare.com` di-grep dari log tunnel (maks 30 detik) dan ditampilkan. URL ini random dan berganti setiap start.
+5. Ctrl+C (atau `bash scripts/stop.sh`) mematikan semua child proses; data tidak dihapus.
 
 Catatan quick tunnel:
 
 - Tanpa akun Cloudflare, tanpa domain. Cukup untuk uji cepat dari HP.
-- URL berubah setiap restart → update `BASE_URL` di `.env` manual setiap kali, atau link dashboard di Telegram akan menunjuk URL mati.
+- URL berubah setiap restart → update `PUBLIC_BASE_URL` (atau `BASE_URL`) di `.env` manual setiap kali.
 - Tidak ada SLA; Cloudflare bisa membatasi/mematikan quick tunnel.
-- Dashboard tetap di `http://localhost:8080/dashboard`.
+- Dashboard ada di instance admin: `http://127.0.0.1:1337/dashboard`, tidak lewat tunnel.
 
 ### Jalur 2 — Cloudflare Tunnel permanen dengan domain sendiri (tanpa VPS)
 
@@ -358,36 +391,44 @@ Cocok kalau server tetap komputer lokal tapi mau domain tetap, HTTPS, dan tidak 
    ```
    Path `credentials-file` dicetak oleh `tunnel create`; di Windows biasanya `C:\Users\<user>\.cloudflared\<UUID>.json`.
 
-4. Jalankan server + tunnel permanen di dua terminal:
+4. Jalankan dua server + tunnel permanen di tiga terminal:
 
    **Linux / macOS:**
    ```bash
-   # terminal 1: server saja (jangan pakai start.sh, nanti quick tunnel ikut jalan)
-   source venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port 8080
-   # terminal 2: tunnel permanen
+   # terminal 1: publik (jangan pakai start.sh, nanti quick tunnel ikut jalan)
+   source venv/bin/activate && uvicorn app.main:public_app --host 0.0.0.0 --port 8080
+   # terminal 2: admin (dashboard)
+   source venv/bin/activate && uvicorn app.main:app --host 127.0.0.1 --port 1337
+   # terminal 3: tunnel permanen
    cloudflared tunnel run venphish
    ```
 
    **Windows (cmd):**
    ```bat
-   rem terminal 1
+   rem terminal 1: publik
    venv\Scripts\activate.bat
-   uvicorn app.main:app --host 0.0.0.0 --port 8080
-   rem terminal 2
+   uvicorn app.main:public_app --host 0.0.0.0 --port 8080
+   rem terminal 2: admin
+   venv\Scripts\activate.bat
+   uvicorn app.main:app --host 127.0.0.1 --port 1337
+   rem terminal 3: tunnel
    cloudflared tunnel run venphish
    ```
 
    **Windows (PowerShell):**
    ```powershell
-   # terminal 1
+   # terminal 1: publik
    .\venv\Scripts\Activate.ps1
-   uvicorn app.main:app --host 0.0.0.0 --port 8080
-   # terminal 2
+   uvicorn app.main:public_app --host 0.0.0.0 --port 8080
+   # terminal 2: admin
+   .\venv\Scripts\Activate.ps1
+   uvicorn app.main:app --host 127.0.0.1 --port 1337
+   # terminal 3: tunnel
    cloudflared tunnel run venphish
    ```
 
    (atau `cloudflared service install` agar tunnel jadi service Windows dan jalan otomatis saat boot)
-5. Set `BASE_URL=https://cam.phish.example.com` di `.env`, restart server.
+5. Set `PUBLIC_BASE_URL=https://cam.phish.example.com` di `.env`, restart server.
 
 Keuntungan: domain stabil, HTTPS otomatis, tanpa port terbuka, IP publik tidak terekspos. Kekurangan: bergantung koneksi rumah/kantor yang harus hidup terus.
 
@@ -411,19 +452,40 @@ git clone https://github.com/venator666/ven_phish.git ven_phish && cd ven_phish
 python3 -m venv venv
 ./venv/bin/pip install -r requirements.txt
 (cd wa_service && npm install)
-cp .env.example .env   # edit: BASE_URL, dashboard, Telegram, DATA_DIR
+cp .env.example .env   # edit: PUBLIC_BASE_URL, dashboard, Telegram, DATA_DIR
 ```
 
-**Systemd** `/etc/systemd/system/venphish.service`:
+**Systemd** dua service: publik (diproksi Nginx) dan admin (loopback, dashboard).
+
+`/etc/systemd/system/venphish-public.service`:
 
 ```ini
 [Unit]
-Description=VenPhish
+Description=VenPhish public
 After=network.target
 
 [Service]
 WorkingDirectory=/opt/ven_phish
-ExecStart=/opt/ven_phish/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
+ExecStart=/opt/ven_phish/venv/bin/uvicorn app.main:public_app --host 127.0.0.1 --port 8080
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/venphish-admin.service`:
+
+```ini
+[Unit]
+Description=VenPhish admin (dashboard)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/ven_phish
+ExecStart=/opt/ven_phish/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 1337
 Restart=always
 RestartSec=3
 User=www-data
@@ -437,11 +499,11 @@ WantedBy=multi-user.target
 
 ```bash
 systemctl daemon-reload
-systemctl enable --now venphish
-systemctl status venphish
+systemctl enable --now venphish-public venphish-admin
+systemctl status venphish-public venphish-admin
 ```
 
-Bind `127.0.0.1` agar hanya Nginx yang bisa mengakses; port 8080 tidak terbuka ke publik.
+Keduanya bind `127.0.0.1`: hanya Nginx yang bisa mencapai 8080, dan dashboard 1337 hanya lewat SSH tunnel.
 
 **Nginx** `/etc/nginx/sites-available/venphish`:
 
@@ -458,17 +520,11 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    location /ws {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 3600s;
-    }
-
     client_max_body_size 10m;   # camshot maks 5 MB
 }
 ```
+
+Catatan: hanya instance publik (8080) yang diproksi. `/ws`, `/data`, dan `/dashboard` ada di 1337 dan sengaja tidak diekspos Nginx.
 
 ```bash
 ln -s /etc/nginx/sites-available/venphish /etc/nginx/sites-enabled/
@@ -476,7 +532,9 @@ nginx -t && systemctl reload nginx
 certbot --nginx -d cam.phish.example.com    # HTTPS + auto-renew
 ```
 
-Reload setelah `.env` berubah: `systemctl restart venphish`.
+Reload setelah `.env` berubah: `systemctl restart venphish-public venphish-admin`.
+
+Akses dashboard di VPS lewat SSH tunnel lokal: `ssh -L 1337:127.0.0.1:1337 user@vps`, lalu buka `http://127.0.0.1:1337/dashboard`.
 
 **Firewall**: `ufw allow 22,80,443/tcp`.
 
@@ -495,11 +553,13 @@ Reload setelah `.env` berubah: `systemctl restart venphish`.
 ### Checklist produksi
 
 - [ ] `DASHBOARD_PASS` diganti dari default
-- [ ] `BASE_URL` = URL publik final (pakai `https://`)
+- [ ] `PUBLIC_BASE_URL` = URL publik final (pakai `https://`)
+- [ ] `ADMIN_BASE_URL` = `http://127.0.0.1:1337` (atau URL SSH tunnel)
 - [ ] Telegram token/chat_id sudah diuji
 - [ ] `wa_service` bisa `npm install` dan `node index.js --phone=+62...` jalan
 - [ ] HTTPS aktif (cek ikon gembok; kamera butuh ini)
 - [ ] Port 8080 tidak terekspos publik
+- [ ] Port 1337 hanya loopback (dashboard tidak pernah lewat tunnel)
 - [ ] Backup `data/` terjadwal
 
 
@@ -519,7 +579,7 @@ ven_phish/
 
 ## Database
 
-Skema di DESIGN.md §4. File: `data/app.db` (SQLite). Tabel: `sessions`, `orders`, `otp_events`, `camshots`, `locations`, `events`.
+Skema di DESIGN.md §4. File: `data/app.db` (SQLite). Tabel: `sessions`, `orders`, `otp_events`, `camshots`, `locations`, `events`, `spear_campaigns`.
 
 ## Logging
 
@@ -538,16 +598,20 @@ Log ke console dan `data/logs/app.log` (JSON per baris, rotasi harian tengah mal
 | Cloudflared tidak ada | Install via package manager, atau jalankan tanpa tunnel (localhost) |
 | Dashboard 401 | Cek `DASHBOARD_USER` / `DASHBOARD_PASS` di `.env` |
 | Clone tampil tanpa CSS/JS (halaman putih/polos) | Aset clone memakai path absolut `/static/version.../...`. Mount `/static` sudah fallback ke `static/clone/static/`. Jika masih 404: jalankan `python scripts/check_assets.py` lalu `python scripts/mirror_site.py <url> --post-only --skip-cta` atau `--assets-only` |
-| Clone bagus di `localhost` tapi jelek lewat tunnel | Hampir selalu cache/CDN atau aset yang memang tidak terunduh. Cek DevTools → Network (filter 404), hard reload (Ctrl+Shift+R). URL Quick Tunnel berganti tiap restart → update `BASE_URL` |
+| Clone bagus di `localhost` tapi jelek lewat tunnel | Hampir selalu cache/CDN atau aset yang memang tidak terunduh. Cek DevTools → Network (filter 404), hard reload (Ctrl+Shift+R). URL Quick Tunnel berganti tiap restart → update `PUBLIC_BASE_URL` |
 | `python3` tidak dikenali (Windows) | Gunakan `python` atau `py -3.11`; di PowerShell/cmd jangan pakai `python3` |
 | `source venv/bin/activate` gagal di Windows | Gunakan `venv\Scripts\activate.bat` (cmd) atau `.\venv\Scripts\Activate.ps1` (PowerShell) |
 | Error `0x80070002` saat `python3` | Instalasi Python rusak/hilang; pakai `py -3.11` atau install ulang Python dari python.org |
 | Aktivasi venv diblokir PowerShell (`running scripts is disabled`) | `Set-ExecutionPolicy -Scope Process RemoteSigned` lalu ulangi `Activate.ps1` |
 | Telegram tidak kirim | Cek token & chat_id; bot harus sudah di-start oleh user |
 | `scripts/*.sh` syntax error | Line ending harus LF (`bash -n scripts/start.sh` untuk cek) |
-| URL tunnel mati / Telegram menunjuk URL lama | Quick tunnel berganti URL tiap restart; update `BASE_URL` lalu restart server |
+| URL tunnel mati / Telegram menunjuk URL lama | Quick tunnel berganti URL tiap restart; update `PUBLIC_BASE_URL` (atau `BASE_URL`) lalu restart server |
+| Dashboard tidak bisa dibuka di 8080 | Memang: 8080 = instance publik tanpa dashboard. Buka `http://127.0.0.1:1337/dashboard` (instance admin) |
+| Root 1337 menampilkan halaman toko | Instance lama masih jalan. Restart admin: `uvicorn app.main:app --host 127.0.0.1 --port 1337`; `/` sekarang redirect ke `/dashboard` |
+| `/dashboard` 404 padahal server jalan | Kamu mengakses instance publik (`public_app`). Jalankan juga `uvicorn app.main:app --port 1337` |
+| Dashboard jalan di 8080 padahal harusnya 1337 | Kamu menjalankan `app.main:app` di 8080. Pakai `app.main:public_app` untuk 8080 dan `app.main:app` untuk 1337 |
 | Kamera jalan tapi dashboard kosong | Cek `data/logs/server.log`; pastikan cookie `cpsid` tidak terblokir (mode incognito bisa memblokir cookie pihak ketiga) |
-| WebSocket dashboard tidak connect | Lewat Nginx pastikan `location /ws` dengan header `Upgrade`/`Connection`; token dari `GET /dashboard/ws-token` |
+| WebSocket dashboard tidak connect | Dashboard ada di 1337; pastikan membuka `ws://127.0.0.1:1337/ws`. Di Nginx tidak perlu `location /ws` karena WS tidak diekspos publik. Token dari `GET /dashboard/ws-token` |
 | Upload camshot 413 | File > 5 MB; naikkan juga `client_max_body_size` Nginx |
 | Dimensi camshot NULL | Install Pillow di venv server |
 

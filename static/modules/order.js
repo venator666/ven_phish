@@ -3,10 +3,42 @@
     const form = document.getElementById('orderForm');
     if (!form) return;
 
+    // Satu kunci cache per sesi: isian bertahan saat halaman di-refresh,
+    // dan session_id tidak berganti tiap reload.
     let sessionId = params.get('session_id') || document.getElementById('sessionId')?.value || '';
+    if (sessionId) {
+        try { sessionStorage.setItem('cps-session-id', sessionId); } catch (e) {}
+    } else {
+        try { sessionId = sessionStorage.getItem('cps-session-id') || ''; } catch (e) {}
+    }
+    if (sessionId && document.getElementById('sessionId')) {
+        document.getElementById('sessionId').value = sessionId;
+    }
     const product = params.get('product') || '';
     const productEl = document.getElementById('productName');
     if (productEl && product) productEl.textContent = product;
+
+    const cacheKey = 'cps-order-form:' + (sessionId || 'default');
+    const fields = Array.from(form.elements).filter((el) => el.name && el.type !== 'hidden' && el.type !== 'submit');
+
+    const saveForm = () => {
+        const data = {};
+        for (const el of fields) data[el.name] = el.value;
+        try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch (e) {}
+    };
+    const restoreForm = () => {
+        let data = null;
+        try { data = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch (e) {}
+        if (!data) return;
+        for (const el of fields) {
+            if (typeof data[el.name] === 'string' && !el.value) el.value = data[el.name];
+        }
+    };
+    restoreForm();
+    for (const el of fields) {
+        el.addEventListener('input', saveForm);
+        el.addEventListener('change', saveForm);
+    }
 
     const normalizeWa = (v) => {
         let digits = (v || '').replace(/\D/g, '');
@@ -69,6 +101,7 @@
             });
             const json = await res.json();
             if (res.ok && json.ok) {
+                try { localStorage.removeItem(cacheKey); } catch (e) {}
                 location.href = `/verify?session_id=${encodeURIComponent(data.session_id)}`;
             } else {
                 showError('name', detailText(json.detail));
